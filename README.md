@@ -166,6 +166,8 @@ Os ícones da esquerda são iguais aos do GsThumbMaker. O [README dele](https://
 
 ## No celular
 
+**App para Android:** baixe o [GsAnimMaker.apk](https://github.com/gswolf101/GsAnimMaker/releases/latest) pelo celular, abra o arquivo e permita instalar apps de fontes desconhecidas. O app roda melhor que o navegador e salva os vídeos e GIFs em **Downloads/GsWolf**. Na primeira vez, precisa de internet para baixar as texturas. Para gerar o APK a partir do código, rode `android\build.ps1 -Version x.y.z` (precisa do Android SDK e do JDK).
+
 Funciona, mas a linha do tempo fica apertada. No computador é bem mais confortável.
 
 - A barra de controles rola para o lado e os painéis abrem como gaveta.
