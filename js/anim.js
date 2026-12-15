@@ -149,9 +149,16 @@ window.ANIM = api => {
     }
     if (!Object.keys(tr).length) delete A().tracks[id];
   }
+  // o quadro-chave em que os botões agem: o clicado, ou o da camada selecionada bem no cursor
+  function curKey() {
+    if (selKey) return selKey;
+    const L = api.selLayer(), id = L ? L.id : 'cam', t = A().t;
+    const hit = keyTimes(id).find(k => Math.abs(k - t) < 1e-3);
+    return hit === undefined ? null : { id, t: hit };
+  }
   function deleteKey() {
-    if (!selKey) return false;
-    eachKeyAt(selKey.id, selKey.t, () => 'del');
+    const k = curKey(); if (!k) return false;
+    eachKeyAt(k.id, k.t, () => 'del');
     selKey = null; resync(); api.markDirty(); api.commit();
     return true;
   }
@@ -166,7 +173,11 @@ window.ANIM = api => {
       keys.sort((a, b) => a[0] - b[0]);
     }
   }
-  function easeAt(id, t) { let e = null; eachKeyAt(id, t, k => { e = e || k[2]; }); return e || 'suave'; }
+  function easeAt(id, t) {
+    const tr = A().tracks[id];
+    if (tr) for (const keys of Object.values(tr)) for (const k of keys) if (Math.abs(k[0] - t) < 1e-3) return k[2] || 'suave';
+    return 'suave';
+  }
   function setEase(id, t, e) { eachKeyAt(id, t, k => { k[2] = e; }); resync(); api.markDirty(); api.commit(); }
   function clearTracks(id) { delete A().tracks[id]; selKey = null; resync(); api.markDirty(); api.commit(); }
 
@@ -328,14 +339,16 @@ window.ANIM = api => {
     else box.append(h('div', { class: 'note' }, 'Selecione um jogador, mob, bloco, texto ou imagem no palco pra ver as ações dele.'));
     group('Câmera', 'cam');
     box.append(h('h4', {}, 'Como funciona'),
-      h('div', { class: 'muted' }, '1. Arraste o cursor vermelho da linha do tempo até um momento.  2. Mexa em alguém (mover, girar, pose) ou use uma ação pronta.  3. Aperte ▶ pra ver. Cada ◆ é um quadro-chave: arraste pra mudar o tempo, clique pra escolher a curva, Del apaga.'));
+      h('div', { class: 'muted' }, '1. Arraste o cursor vermelho da linha do tempo até um momento.  2. Mexa em alguém (mover, girar, pose) ou use uma ação pronta.  3. Aperte ▶ pra ver. Cada ◆ é um quadro-chave: arraste pra mudar o tempo, clique pra escolher a curva, Del apaga.'),
+      h('div', { class: 'muted' }, '● Marcar ao mexer: ligado, tudo que você mexe no palco já vira ◆ sozinho. Desligue pra arrumar a cena sem criar quadros.'),
+      h('div', { class: 'muted' }, '🎥 Câmera se move no vídeo: ligado, a câmera também anima (aproximar, girar em volta...). Desligado, ela fica parada onde você deixou.'));
     return box;
   }
 
   // ---------------- linha do tempo ----------------
   const tl = document.getElementById('timeline');
   let LBL = 150; const RUL = 24, ROW = 24;
-  let cv, g, rowsEl, clockEl, playBtn, durIn, fpsSel, keyBar, rows = [];
+  let cv, g, rowsEl, clockEl, playBtn, durIn, fpsSel, easeSel, delBtn, easeLbl, recCb, camCb, loopCb, rows = [];
   function buildTimeline() {
     tl.innerHTML = '';
     playBtn = h('button', { class: 'primary tl-play', title: 'Tocar / pausar (Espaço)', onclick: play }, '▶');
@@ -345,27 +358,31 @@ window.ANIM = api => {
     fpsSel = h('select', { title: 'Quadros por segundo' }, [24, 30, 60].map(f => h('option', { value: f }, f + ' fps')));
     fpsSel.value = A().fps;
     fpsSel.addEventListener('change', () => { A().fps = +fpsSel.value; api.commit(); });
-    const recCb = h('input', { type: 'checkbox', checked: A().rec });
+    recCb = h('input', { type: 'checkbox', checked: A().rec });
     recCb.addEventListener('change', () => { A().rec = recCb.checked; updateBar(); });
-    const camCb = h('input', { type: 'checkbox', checked: A().camRec });
+    camCb = h('input', { type: 'checkbox', checked: A().camRec });
     camCb.addEventListener('change', () => { A().camRec = camCb.checked; resync(); api.markDirty(); api.commit(); });
-    const loopCb = h('input', { type: 'checkbox', checked: A().loop });
+    loopCb = h('input', { type: 'checkbox', checked: A().loop });
     loopCb.addEventListener('change', () => { A().loop = loopCb.checked; });
-    keyBar = h('span', { class: 'tl-key' });
+    easeSel = h('select', { title: 'Como o movimento chega até este quadro-chave' }, Object.entries(EASE_NAMES).map(([k, v]) => h('option', { value: k }, v)));
+    easeSel.addEventListener('change', () => { const k = curKey(); if (k) setEase(k.id, k.t, easeSel.value); });
+    delBtn = h('button', { title: 'Apagar o quadro-chave selecionado (Del)', onclick: deleteKey }, '✕ Tirar marca');
+    easeLbl = h('label', { class: 'tl-opt tl-ease' }, 'Chegar ', h('span', { class: 'lbl-sm' }, 'até '), 'aqui:', easeSel);
     tl.append(h('div', { class: 'tl-bar' },
-      h('button', { title: 'Início (Home)', onclick: () => setTime(0) }, '⏮'),
-      h('button', { title: 'Quadro anterior (,)', onclick: () => setTime(A().t - 1 / A().fps) }, '◀'),
-      playBtn,
-      h('button', { title: 'Próximo quadro (.)', onclick: () => setTime(A().t + 1 / A().fps) }, '▶︎'),
-      clockEl,
-      h('label', { class: 'tl-opt', title: 'Duração total' }, 'de ', durIn, ' s'), fpsSel,
-      h('label', { class: 'tl-opt rec', title: 'Mexer em algo grava um quadro-chave no tempo atual' }, recCb, '● Gravar'),
-      h('label', { class: 'tl-opt', title: 'A câmera também anima (senão ela fica parada onde está)' }, camCb, '🎥 Animar câmera'),
-      h('label', { class: 'tl-opt', title: 'Repetir ao tocar' }, loopCb, '🔁'),
-      h('button', { title: 'Marcar quadro-chave do selecionado (K)', onclick: () => markKey(api.selLayer() ? api.selLayer().id : 'cam') }, '◆ Marcar'),
-      keyBar,
-      h('span', { class: 'tl-grow' }),
-      h('button', { class: 'primary', onclick: openExport }, '🎬 Exportar vídeo')));
+      h('div', { class: 'tl-line' },
+        h('button', { title: 'Início (Home)', onclick: () => setTime(0) }, '⏮'),
+        h('button', { title: 'Quadro anterior (,)', onclick: () => setTime(A().t - 1 / A().fps) }, '◀'),
+        playBtn,
+        h('button', { title: 'Próximo quadro (.)', onclick: () => setTime(A().t + 1 / A().fps) }, '▶︎'),
+        clockEl,
+        h('label', { class: 'tl-opt', title: 'Duração total da animação' }, 'de ', durIn, ' s'), fpsSel,
+        h('label', { class: 'tl-opt', title: 'Repetir ao tocar' }, loopCb, '🔁')),
+      h('div', { class: 'tl-line' },
+        h('button', { title: 'Marcar quadro-chave do selecionado no tempo atual (K)', onclick: () => markKey(api.selLayer() ? api.selLayer().id : 'cam') }, '◆ Marcar'),
+        delBtn, easeLbl,
+        h('span', { class: 'tl-opts' },
+          h('label', { class: 'tl-opt rec', title: 'Ligado: quando você move, gira ou muda a pose de algo no palco, já vira um quadro-chave (◆) no tempo do cursor, sem precisar apertar Marcar.\nDesligado: dá pra arrumar a cena à vontade; só marca quando você aperta ◆ Marcar.' }, recCb, '● Marcar ao mexer'),
+          h('label', { class: 'tl-opt', title: 'Ligado: a câmera também segue os quadros-chave dela (linha 🎥 Câmera), e mexer a câmera marca quadros.\nDesligado: a câmera fica parada onde você deixar durante o vídeo todo.' }, camCb, '🎥 Câmera se move no vídeo')))));
     cv = h('canvas', { class: 'tl-canvas' });
     rowsEl = h('div', { class: 'tl-rows' }, cv);
     tl.append(rowsEl);
@@ -385,9 +402,16 @@ window.ANIM = api => {
   }
   const xOf = t => LBL + 10 + (t / A().dur) * (cv.clientWidth - LBL - 20);
   const tOf = x => clamp((x - LBL - 10) / Math.max(1, cv.clientWidth - LBL - 20) * A().dur, 0, A().dur);
+  function refreshKeyCtl() {
+    const k = curKey();
+    delBtn.disabled = easeSel.disabled = !k;
+    easeLbl.classList.toggle('off', !k);
+    easeLbl.title = k ? `Quadro-chave em ${k.t.toFixed(2)} s: escolha como o movimento chega até ele` : 'Clique num ◆ da linha do tempo pra escolher como o movimento chega até ele';
+    if (k) { const e = easeAt(k.id, k.t); if (easeSel.value !== e) easeSel.value = e; }
+  }
   function drawTimeline() {
     if (!cv) return;
-    computeRows();
+    computeRows(); refreshKeyCtl();
     LBL = rowsEl.clientWidth < 520 ? 92 : 150;
     const wpx = rowsEl.clientWidth, hpx = Math.max(rowsEl.clientHeight, RUL + rows.length * ROW + 4), dpr = window.devicePixelRatio || 1;
     cv.style.height = hpx + 'px'; cv.style.width = wpx + 'px';
@@ -464,14 +488,7 @@ window.ANIM = api => {
     if (!playBtn) return;
     playBtn.textContent = playing ? '⏸' : '▶';
     durIn.value = A().dur; fpsSel.value = A().fps;
-    keyBar.innerHTML = '';
-    if (selKey) {
-      const sel = h('select', {}, Object.entries(EASE_NAMES).map(([k, v]) => h('option', { value: k }, v)));
-      sel.value = easeAt(selKey.id, selKey.t);
-      sel.addEventListener('change', () => setEase(selKey.id, selKey.t, sel.value));
-      keyBar.append(h('span', { class: 'muted' }, '◆ ' + selKey.t.toFixed(2) + ' s · chegar aqui:'), sel,
-        h('button', { title: 'Apagar quadro-chave (Del)', onclick: deleteKey }, '🗑'));
-    }
+    recCb.checked = A().rec; camCb.checked = A().camRec; loopCb.checked = A().loop;
     updateClock(); drawTimeline();
   }
   function handleKey(e, k) {

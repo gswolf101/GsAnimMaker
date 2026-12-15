@@ -33,13 +33,15 @@
     <button id="btnCam" title="Voltar a câmera ao normal">⌖<span class="lbl"> Câmera padrão</span></button>
   </div>
   <div class="tb-group tb-end">
-    <div class="seg">
-      <button id="btnNew">Novo</button>
-      <button id="btnOpen">Abrir</button>
-      <button id="btnSave">Salvar</button>
-    </div>
-    <button id="btnExportJpg" title="Salvar só o quadro atual como imagem">PNG do quadro</button>
-    <button id="btnExport" class="primary">🎬<span class="lbl"> Exportar</span> vídeo</button>
+    <button id="btnFile" class="file-btn" title="Arquivo: novo, abrir, salvar, PNG" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm2 4v10h14V9z"/></svg><span class="lbl">Arquivo</span></button>
+    <button id="btnExport" class="primary">🎬<span class="lbl-sm"> Exportar vídeo</span></button>
+  </div>
+  <div class="file-menu" id="fileMenu" role="menu" hidden>
+    <button id="btnNew" role="menuitem">📄 Novo projeto</button>
+    <button id="btnOpen" role="menuitem">📂 Abrir projeto…</button>
+    <button id="btnSave" role="menuitem">💾 Salvar projeto</button>
+    <hr>
+    <button id="btnExportJpg" role="menuitem" title="Salvar só o quadro atual como imagem">🖼 Salvar PNG do quadro</button>
   </div>
 </header>
 

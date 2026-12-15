@@ -170,24 +170,18 @@
   const is3D = L => !!L && (L.type === 'player' || L.type === 'structure' || L.type === 'mob' || L.type === 'item3d');
   const selLayer = () => S.layers.find(l => l.id === sel) || null;
 
-  // cena de exemplo: o jogador entra andando, vira pra câmera e acena; o texto pula na tela
+  // cena inicial: cenário montado, mas sem nenhum quadro-chave (a animação começa vazia)
   function defaultProject() {
     S.cam = Object.assign(defaultCam(), { dist: 9.5, tx: 0, ty: 1.1, theta: 0.35, phi: 0.16 });
     S.anim = AN.defaults();
     const ground = mkStructure(platform(10), 'Plataforma 10×10'); ground.y = -1;
     const pl = mkPlayer(null);
-    Object.assign(pl, { x: -3.2, z: 0.5, ry: 90, pose: fullPose({}), held: { r: 'diamond_sword', l: '' } });
+    Object.assign(pl, { x: 0, z: 0.5, ry: 0, pose: fullPose({}), held: { r: 'diamond_sword', l: '' } });
     pl.fx.outline.on = true;
     const tx = mkText('Amarelo YouTube', 'MINHA ANIMAÇÃO');
     Object.assign(tx, { x: Math.round(W() * 0.5), y: Math.round(H() * 0.17), size: Math.round(H() * 0.13), rot: -2 });
     S.layers = [mkBackdrop('ceu'), ground, mkStructure([[2, 0, -1, 'lucky']], 'Bloco ?'), pl, tx];
     sel = null;
-    AN.runAction(pl.id, 'andar', 0, 2);
-    AN.key(pl.id, 'ry', 2, 90); AN.key(pl.id, 'ry', 2.4, 0);
-    AN.runAction(pl.id, 'acenar', 2.5, 1.8);
-    AN.runAction(pl.id, 'pular', 4.2, 0.8);
-    AN.runAction(tx.id, 'pop', 0.3, 0.6);
-    AN.runAction(tx.id, 'pulsar', 2.6, 1.2);
     S.anim.t = 0;
   }
 
@@ -2001,6 +1995,20 @@
   });
   $('#btnUndo').onclick = undo; $('#btnRedo').onclick = redo; $('#btnCam').onclick = resetCam;
   $('#btnExport').onclick = () => AN.openExport();
+  // menu Arquivo: abre embaixo do ícone; fecha ao escolher, clicar fora ou apertar Esc
+  const fileBtn = $('#btnFile'), fileMenu = $('#fileMenu');
+  const setFileMenu = open => {
+    fileMenu.hidden = !open; fileBtn.setAttribute('aria-expanded', open);
+    if (!open) return;
+    const r = fileBtn.getBoundingClientRect(), w = fileMenu.offsetWidth;
+    fileMenu.style.top = (r.bottom + 6) + 'px';
+    fileMenu.style.left = Math.max(6, Math.min(r.left, innerWidth - w - 6)) + 'px';
+  };
+  fileBtn.onclick = e => { e.stopPropagation(); setFileMenu(fileMenu.hidden); };
+  fileMenu.addEventListener('click', e => { if (e.target.closest('button')) setFileMenu(false); });
+  document.addEventListener('pointerdown', e => { if (!fileMenu.hidden && !fileMenu.contains(e.target) && !fileBtn.contains(e.target)) setFileMenu(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !fileMenu.hidden) setFileMenu(false); });
+  addEventListener('resize', () => setFileMenu(false));
   $('#btnExportJpg').onclick = () => exportImage('image/png');
   $('#btnSave').onclick = saveProjectFile;
   $('#btnOpen').onclick = async () => {

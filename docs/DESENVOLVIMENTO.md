@@ -61,7 +61,7 @@ Ao fim de cada `evaluate`, os valores de tudo o que é animável ficam guardados
 - **Não tem trilha e o tempo é maior que 0:** cria a trilha com dois quadros, o valor antigo em 0 s e o novo agora.
 - **Não tem trilha e o tempo é 0:** só muda o valor da camada, sem criar trilha.
 
-Isso só acontece com **● Gravar** ligado (`rec`), ou, para a câmera, com `camRec`. Também não acontece durante a reprodução nem na exportação (`busy`).
+Isso só acontece com **● Marcar ao mexer** ligado (`rec`), ou, para a câmera, com `camRec`. Também não acontece durante a reprodução nem na exportação (`busy`).
 
 Quem muda valores por fora (abrir projeto, desfazer, trocar formato) deve chamar `AN.resync()`, que limpa `lastEval` e reavalia. Senão a mudança vira quadro-chave.
 
@@ -117,7 +117,8 @@ Mudanças em relação ao ThumbMaker:
 - `removeLayer` chama `AN.dropTracks`. `duplicate` chama `AN.copyTracks`.
 - Teclado: `AN.handleKey` vem antes do resto. Por isso o Espaço não sobe mais a câmera: no WASD ela sobe com E e desce com Q.
 - `fitStage()` mede `#stageArea`, que é o palco sem a linha do tempo.
-- `defaultProject()` monta a cena de exemplo com `AN.runAction` e `AN.key`.
+- `defaultProject()` monta a cena inicial sem nenhum quadro-chave. `AN.runAction` e `AN.key` continuam exportados, para quem quiser montar uma cena animada por código.
+- O menu Arquivo (`#btnFile` / `#fileMenu`) é `position: fixed`, porque a barra do topo rola na horizontal no celular e cortaria um menu absoluto.
 - O salvamento automático usa `localStorage['animmaker.v1']`.
 
 ## Atalhos de teste na URL
@@ -126,7 +127,7 @@ Valem todos os do ThumbMaker (`tab`, `sel`, `mob`, `sky`, `plat`…) e mais este
 
 | Parâmetro | Efeito |
 | --- | --- |
-| `fresh=1` | ignora o projeto salvo e abre a cena de exemplo |
+| `fresh=1` | ignora o projeto salvo e abre a cena inicial |
 | `t=2.5` | põe o cursor em 2,5 s |
 | `play=1` | começa tocando |
 | `autokey=1` | simula arrastar o bloco "?" em 2 s e volta para 1 s (confere a gravação automática) |

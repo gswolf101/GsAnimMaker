@@ -34,18 +34,20 @@ Também dá para baixar o repositório e abrir o `index.html` direto, sem servid
 
 ## Primeiros passos
 
-O editor abre com uma **cena de exemplo** de 5 segundos: o jogador entra andando, vira para a câmera, acena e pula, e o texto "MINHA ANIMAÇÃO" pula na tela.
+O editor abre com uma cena pronta (céu, plataforma, o jogador, um bloco ? e o texto "MINHA ANIMAÇÃO"), mas **sem nenhum quadro-chave**: a animação começa vazia.
 
-1. Aperte **▶** (ou Espaço) para ver.
-2. Clique na régua da linha do tempo, ou arraste o cursor vermelho, para ir a qualquer momento.
-3. Selecione o jogador no palco e abra a aba **Animar** (primeiro ícone da esquerda) para aplicar uma ação pronta.
-4. Clique em **🎬 Exportar vídeo**.
+1. Selecione o jogador no palco e abra a aba **Animar** (primeiro ícone da esquerda) para aplicar uma ação pronta, ou mexa nele com o cursor em outro tempo.
+2. Aperte **▶** (ou Espaço) para ver.
+3. Clique na régua da linha do tempo, ou arraste o cursor vermelho, para ir a qualquer momento.
+4. Clique em **🎬 Exportar vídeo** (no topo).
 
-**Novo** (no topo) limpa tudo. A cena de exemplo volta sempre que você começa um projeto novo.
+O ícone de pasta (**Arquivo**, no topo) guarda **Novo projeto**, **Abrir**, **Salvar** e **Salvar PNG do quadro**. Novo volta para a cena inicial, sem animação.
 
 ## A linha do tempo
 
-Ela fica embaixo do palco. Na barra de cima:
+Ela fica embaixo do palco. Os botões ficam em duas linhas, que cabem na tela do celular sem arrastar para o lado.
+
+Linha de cima (tocar e tempo):
 
 | Controle | O que faz |
 | --- | --- |
@@ -53,10 +55,17 @@ Ela fica embaixo do palco. Na barra de cima:
 | tempo | onde está o cursor (em segundos) |
 | "de 5 s" | duração total da animação (até 120 s) |
 | 24 / 30 / 60 fps | quadros por segundo do vídeo |
-| **● Gravar** | ligado: mexer em algo grava um quadro-chave no tempo atual |
-| **🎥 Animar câmera** | ligado: a câmera também anima (veja abaixo) |
 | 🔁 | repetir ao tocar |
+
+Linha de baixo (quadros-chave):
+
+| Controle | O que faz |
+| --- | --- |
 | **◆ Marcar** | grava um quadro-chave do selecionado com tudo como está agora |
+| **✕ Tirar marca** | apaga o quadro-chave clicado (ou o do selecionado bem no cursor) |
+| **Chegar até aqui** | como o movimento chega até esse quadro-chave: suave, linear, com elástico... |
+| **● Marcar ao mexer** | ligado: mover, girar ou mudar a pose de algo já cria o quadro-chave sozinho. Desligado: dá para arrumar a cena sem criar quadros |
+| **🎥 Câmera se move no vídeo** | ligado: a câmera também anima (veja abaixo). Desligado: ela fica parada onde você deixou |
 
 Embaixo ficam as linhas: uma para a câmera e uma para cada camada. Cada **◆** é um quadro-chave.
 
@@ -64,7 +73,7 @@ Embaixo ficam as linhas: uma para a câmera e uma para cada camada. Cada **◆**
 
 1. Ponha o cursor em **0 s** e deixe a cena como deve começar.
 2. Leve o cursor para **2 s** e mova, gire ou mude a pose de alguém.
-3. Pronto: com **● Gravar** ligado, o editor cria sozinho um quadro-chave em 0 s (como estava) e outro em 2 s (como ficou). Entre os dois, o movimento é feito suave.
+3. Pronto: com **● Marcar ao mexer** ligado, o editor cria sozinho um quadro-chave em 0 s (como estava) e outro em 2 s (como ficou). Entre os dois, o movimento é feito suave.
 
 Isso vale para posição, rotação, tamanho, opacidade, cada junta da pose, ângulo do item na mão, e em texto e imagens também. Também anima o sol e o brilho do fundo.
 
@@ -102,7 +111,7 @@ Depois de andar ou girar, o personagem **continua de onde parou**: os quadros-ch
 
 Por padrão a câmera **não anima**. Você pode girar e aproximar à vontade para trabalhar, e o vídeo sai do jeito que está na tela.
 
-Para a câmera se mexer no vídeo, ligue **🎥 Animar câmera**. A partir daí:
+Para a câmera se mexer no vídeo, ligue **🎥 Câmera se move no vídeo**. A partir daí:
 
 - mover a câmera (arrastar, roda do mouse, WASD) num tempo diferente de 0 grava quadros-chave na linha "Câmera";
 - as ações de câmera ficam na aba **Animar**: aproximar, afastar, girar em volta (¼ de volta), volta completa, subir olhando de cima e tremor.
@@ -141,7 +150,7 @@ Desligar a opção mantém os quadros-chave da câmera guardados, só que ignora
 - O tamanho cheio é o do formato escolhido no topo: 1280×720, 1920×1080, 1080×1920 (Shorts) ou 1080×1080.
 - O vídeo é desenhado **quadro a quadro**, então sai sem engasgos mesmo num computador lento. Só demora mais.
 - Uma barra mostra o progresso, e dá para cancelar.
-- **PNG do quadro** (no topo) salva só a imagem do momento atual. Serve de thumb do próprio vídeo.
+- **Salvar PNG do quadro** (no menu Arquivo, no topo) salva só a imagem do momento atual. Serve de thumb do próprio vídeo.
 - O GIF usa uma paleta de 255 cores tirada da animação e só grava o que muda de um quadro para o outro, o que deixa o arquivo menor.
 
 ## Montar a cena
@@ -156,7 +165,7 @@ Os ícones da esquerda são iguais aos do GsThumbMaker. O [README dele](https://
 - **Luz:** efeitos 2D e clima da cena 3D.
 - **Fundo:** céus prontos com sol, nuvens, chuva, neve e aurora.
 
-**Editar pose:** selecione o personagem, clique em "Editar pose" (ou P) e **arraste o braço, a perna ou a cabeça**. Com **● Gravar** ligado, cada pose vira um quadro-chave no tempo do cursor. É o jeito de fazer animações próprias, quadro a quadro.
+**Editar pose:** selecione o personagem, clique em "Editar pose" (ou P) e **arraste o braço, a perna ou a cabeça**. Com **● Marcar ao mexer** ligado, cada pose vira um quadro-chave no tempo do cursor. É o jeito de fazer animações próprias, quadro a quadro.
 
 ## Salvar e abrir
 
