@@ -121,6 +121,17 @@ Mudanças em relação ao ThumbMaker:
 - O menu Arquivo (`#btnFile` / `#fileMenu`) é `position: fixed`, porque a barra do topo rola na horizontal no celular e cortaria um menu absoluto.
 - O salvamento automático usa `localStorage['animmaker.v1']`.
 
+### Objeto câmera
+
+Uma camada `type: 'camera'` tem `x, y, z, rx, ry, rz` (em graus, na ordem YXZ, com a lente apontando para -z) e `fov`. `is3D()` a inclui, então a seleção, o gizmo, o arrastar e o duplicar funcionam sem nada a mais. As trilhas dela são `x, y, z, rx, ry, rz, fov`, e as ações prontas ficam em `CAMOBJ`.
+
+- **Visão atual:** `S.view` guarda o id da câmera por onde se olha, ou `null` para a visão livre (`S.cam`). Vai no projeto salvo, mas não no desfazer. `viewCam()` devolve a câmera válida. Na exportação vale `exportView`, que vem de "Filmar por".
+- **Câmera no `render()`:** com `viewCam()`, o `render()` chama `R3.viewFrom(câmera)` em vez de `R3.updateCamera(S.cam)`.
+- **Modelo escondido:** `camHidden(L)` esconde o modelo de todas as câmeras quando se olha por uma delas e durante a exportação (`hideCams`, ligado em `renderAt` e no PNG). Escondido, ele também não entra no clique.
+- **O modelo:** `R3.buildCamera()` monta o corpo, os rolos, a lente e a pirâmide amarela. A pirâmide usa `LineSegments` com o `raycast` desligado. Ela é escalada em `applyTransform` pelo `fov` e pelo formato do vídeo.
+- **Andar com a câmera:** olhando por ela, `camMove` / `camLook` mudam a camada em vez de `S.cam`. Isso vale para arrastar, roda, pinça e WASD. Por isso o `autoKey` grava os quadros-chave sozinho.
+- **Câmera nova:** `addCamera()` cria a câmera com `R3.viewPose()`, a pose da visão de agora, e passa a olhar por ela. Ao voltar para a visão livre colada nela, `setView` recua a visão para mostrar a câmera.
+
 ## Atalhos de teste na URL
 
 Valem todos os do ThumbMaker (`tab`, `sel`, `mob`, `sky`, `plat`…) e mais estes:
@@ -134,6 +145,8 @@ Valem todos os do ThumbMaker (`tab`, `sel`, `mob`, `sky`, `plat`…) e mais este
 | `exp=mp4` / `webm` / `gif` | exporta ao abrir e mostra o progresso e o tamanho no topo |
 | `scale=0.5` | escala do vídeo nesse teste |
 | `show=2.9` | mostra o resultado na tela; nos vídeos, pula para 2,9 s |
+| `cam=1` | cria uma câmera e, em 2 s, leva ela 2 blocos para a frente, virada 30° para a direita |
+| `view=free` | volta para a visão livre (com `cam=1`, seleciona a câmera) |
 
 ## Como testar
 

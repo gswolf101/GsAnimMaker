@@ -22,7 +22,8 @@
     'Dramático': { ambient: 0.18, sun: 0.95, angle: 75, height: 28, rim: 1.1, rimColor: '#ff3b47', rimSide: -1 },
     'Neon': { ambient: 0.35, ambColor: '#b08cff', sun: 0.5, sunColor: '#ff4fd8', angle: -50, height: 30, rim: 1.1, rimColor: '#33e1ff' },
   };
-  const S = { doc: { w: 1280, h: 720 }, cam: defaultCam(), light: defaultLight(), layers: [], assets: {}, anim: null };
+  // view: id do objeto câmera por onde se está olhando (null = visão livre de trabalho)
+  const S = { doc: { w: 1280, h: 720 }, cam: defaultCam(), light: defaultLight(), layers: [], assets: {}, anim: null, view: null };
   let AN = null; // módulo de animação (js/anim.js), criado no início
   const W = () => S.doc.w, H = () => S.doc.h;
   let sel = null, buildMode = false, buildBlock = 'grass_block';
@@ -167,13 +168,59 @@
   };
 
   function fullPose(p) { const o = {}; for (const k of PARTS) o[k] = (p[k] || [0, 0, 0]).slice(); return o; }
-  const is3D = L => !!L && (L.type === 'player' || L.type === 'structure' || L.type === 'mob' || L.type === 'item3d');
+  const is3D = L => !!L && (L.type === 'player' || L.type === 'structure' || L.type === 'mob' || L.type === 'item3d' || L.type === 'camera');
+
+  // ---------------- Objeto câmera (igual ao Mine-imator) ----------------
+  // fica na cena como um modelo; dá pra olhar por ela, andar com ela e animar. O vídeo sai por ela.
+  const mkCamera = () => {
+    const n = S.layers.filter(l => l.type === 'camera').length + 1;
+    return { ...base('camera', 'Câmera ' + n), ...t3(), fov: 45, ...R3.viewPose() };
+  };
+  let exportView, hideCams = false; // exportView: câmera escolhida na exportação (undefined = a do palco)
+  function viewCam() {
+    const id = exportView !== undefined ? exportView : S.view;
+    return (id && S.layers.find(l => l.id === id && l.type === 'camera')) || null;
+  }
+  // o modelo das câmeras some quando se olha por uma delas e nunca entra no vídeo
+  const camHidden = L => L.type === 'camera' && (hideCams || !!viewCam());
+  function setView(id) {
+    const was = viewCam();
+    S.view = id || null;
+    if (!S.view && was) { // saindo da câmera: se a visão livre estiver colada nela, recua pra mostrar a câmera de lado
+      const c = S.cam, px = c.tx + c.dist * Math.cos(c.phi) * Math.sin(c.theta), py = c.ty + c.dist * Math.sin(c.phi), pz = c.tz + c.dist * Math.cos(c.phi) * Math.cos(c.theta);
+      if (Math.hypot(px - was.x, py - was.y, pz - was.z) < 2.5)
+        Object.assign(S.cam, { tx: was.x, ty: was.y, tz: was.z, dist: 3.2, theta: rad(was.ry || 0) + 0.7, phi: 0.35 });
+    }
+    flyKeys.clear();
+    markDirty(); saveSoon(); refreshViewbar(); refreshInspector();
+    if (tab === 'anim') refreshLeft();
+    if (AN) AN.drawTimeline();
+  }
+  function addCamera() {
+    render(); // a câmera nova nasce onde a visão está agora
+    const L = mkCamera();
+    addLayer(L);
+    setView(L.id);
+    toast(L.name + ': agora você está olhando por ela. Ande com WASD e arraste para olhar em volta.');
+  }
+  const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+  // andar com a câmera: f = frente, rt = direita, up = cima (em blocos); flat = frente sem subir/descer
+  function camMove(V, f, rt, up, flat) {
+    const y = rad(V.ry || 0), p = flat ? 0 : rad(V.rx || 0);
+    V.x = r3(V.x - Math.sin(y) * Math.cos(p) * f + Math.cos(y) * rt);
+    V.y = r3(V.y + Math.sin(p) * f + up);
+    V.z = r3(V.z - Math.cos(y) * Math.cos(p) * f - Math.sin(y) * rt);
+  }
+  function camLook(V, dx, dy) {
+    V.ry = Math.round((V.ry - dx * 0.25) * 10) / 10;
+    V.rx = Math.round(clampN(V.rx - dy * 0.25, -89, 89) * 10) / 10;
+  }
   const selLayer = () => S.layers.find(l => l.id === sel) || null;
 
   // cena inicial: cenário montado, mas sem nenhum quadro-chave (a animação começa vazia)
   function defaultProject() {
     S.cam = Object.assign(defaultCam(), { dist: 9.5, tx: 0, ty: 1.1, theta: 0.35, phi: 0.16 });
-    S.anim = AN.defaults();
+    S.anim = AN.defaults(); S.view = null;
     const ground = mkStructure(platform(10), 'Plataforma 10×10'); ground.y = -1;
     const pl = mkPlayer(null);
     Object.assign(pl, { x: 0, z: 0.5, ry: 0, pose: fullPose({}), held: { r: 'diamond_sword', l: '' } });
@@ -370,16 +417,17 @@
     if (rafOv) { cancelAnimationFrame(rafOv); rafOv = 0; }
     if (AN) AN.autoKey(); // o que foi mexido vira quadro-chave no tempo atual
     sized(view);
-    R3.updateCamera(S.cam);
+    const V = viewCam();
+    if (V) R3.viewFrom(V); else R3.updateCamera(S.cam);
     ctx3d.light = S.light;
     const tail = '|' + SW() + 'x' + SH() + '|' + assetGen;
     // camadas 3D: cada uma só precisa da profundidade das outras que cruzam com ela na tela
-    const vis3d = S.layers.filter(l => l.visible && is3D(l)), box = new Map(), js = new Map();
+    const vis3d = S.layers.filter(l => l.visible && is3D(l) && !camHidden(l)), box = new Map(), js = new Map();
     for (const L of vis3d) { R3.prepare(L, ctx3d); box.set(L.id, R3.screenBox(L, W(), H())); js.set(L.id, JSON.stringify(L)); }
-    const scene = JSON.stringify([S.cam, S.light]) + tail;
+    const scene = JSON.stringify([V ? [V.x, V.y, V.z, V.rx, V.ry, V.rz, V.fov] : S.cam, S.light]) + tail;
     vctx.clearRect(0, 0, view.width, view.height);
     for (const L of S.layers) {
-      if (!L.visible) continue;
+      if (!L.visible || camHidden(L)) continue;
       let e;
       if (is3D(L)) {
         const others = vis3d.filter(o => o !== L && overlaps(box.get(L.id), box.get(o.id)));
@@ -739,7 +787,7 @@
   const docPerCss = () => W() / (overlay.getBoundingClientRect().width || W());
   function gizmoTarget() {
     const L = selLayer();
-    if (!L || !L.visible || !is3D(L) || buildMode) return null;
+    if (!L || !L.visible || !is3D(L) || buildMode || camHidden(L)) return null;
     if (editing) return { L, part: editPart, mode: editPart ? 'rotate' : gizmoMode };
     return { L, part: null, mode: gizmoMode };
   }
@@ -822,8 +870,22 @@
     sized(overlay);
     octx.setTransform(RS, 0, 0, RS, 0, 0); // desenha em pixels do documento
     octx.clearRect(0, 0, W(), H());
+    const V = viewCam();
+    if (V) { // olhando pela câmera: moldura, terços e o nome dela (só no editor)
+      const k = Math.max(1, W() / 640);
+      octx.save();
+      octx.strokeStyle = 'rgba(255,210,63,.9)'; octx.lineWidth = 3 * k; octx.strokeRect(1.5 * k, 1.5 * k, W() - 3 * k, H() - 3 * k);
+      octx.strokeStyle = 'rgba(255,255,255,.18)'; octx.lineWidth = k; octx.beginPath();
+      for (const f of [1 / 3, 2 / 3]) { octx.moveTo(W() * f, 0); octx.lineTo(W() * f, H()); octx.moveTo(0, H() * f); octx.lineTo(W(), H() * f); }
+      octx.stroke();
+      octx.font = `700 ${Math.round(13 * k)}px Inter, sans-serif`;
+      const txt = '🎥 ' + V.name + (AN && AN.isPlaying() ? '' : ' · WASD anda · arraste olha'), tw = octx.measureText(txt).width;
+      octx.fillStyle = 'rgba(0,0,0,.55)'; octx.fillRect(W() - tw - 22 * k, H() - 30 * k, tw + 14 * k, 22 * k);
+      octx.fillStyle = '#ffd23f'; octx.textBaseline = 'middle'; octx.fillText(txt, W() - tw - 15 * k, H() - 19 * k);
+      octx.restore();
+    }
     const L = selLayer();
-    if (!L || !L.visible || L.type === 'backdrop') { updateFloatbar(null); return; }
+    if (!L || !L.visible || L.type === 'backdrop' || camHidden(L)) { updateFloatbar(null); return; }
     octx.save();
     octx.strokeStyle = buildMode ? '#46c96f' : editing ? 'rgba(255,59,71,0.55)' : 'rgba(255,59,71,0.9)';
     octx.lineWidth = Math.max(2, W() / 640);
@@ -874,6 +936,7 @@
         fb.append(b('✥ Mover', () => setGizmo('move'), gizmoMode === 'move' ? 'on' : '', 'Setas para mover (G)'),
           b('⟳ Girar', () => setGizmo('rotate'), gizmoMode === 'rotate' ? 'on' : '', 'Anéis para girar (R)'), sep());
         if (posableOf(L).length) fb.append(b('✎ Editar pose', enterEdit, 'primary', 'Clique nas partes do corpo para girar cada uma (P)'), sep());
+        else if (L.type === 'camera') fb.append(b('👁 Olhar por ela', () => setView(L.id), 'primary', 'Ver a cena por esta câmera (V)'), sep());
         else if (L.type === 'structure') fb.append(b(buildMode ? '▦ Construindo' : '▦ Construir', () => { buildMode = !buildMode; refreshInspector(); markDirty(); }, buildMode ? 'on' : '', 'Colocar e tirar blocos clicando (B)'), sep());
         fb.append(b('⚙', () => setRight(true, 'props'), '', 'Ajustes (I)'), b('⧉', () => duplicate(L.id), '', 'Duplicar (Ctrl+D)'), b('🗑', () => removeLayer(L.id), '', 'Apagar (Del)'));
       } else {
@@ -967,7 +1030,7 @@
     for (const L of S.layers) for (const k of ['skin', 'img', 'src']) if (L[k] && S.assets[L[k]]) out[L[k]] = S.assets[L[k]];
     return out;
   }
-  const projectJSON = () => JSON.stringify({ app: 'animmaker', version: 1, doc: S.doc, cam: S.cam, light: S.light, layers: S.layers, anim: S.anim, assets: usedAssets() });
+  const projectJSON = () => JSON.stringify({ app: 'animmaker', version: 1, doc: S.doc, cam: S.cam, light: S.light, layers: S.layers, anim: S.anim, view: S.view, assets: usedAssets() });
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 600); }
   function save() {
     try { localStorage.setItem('animmaker.v1', projectJSON()); }
@@ -976,7 +1039,7 @@
   function loadProject(o) {
     S.doc = o.doc || { w: 1280, h: 720 }; S.cam = Object.assign(defaultCam(), o.cam || {});
     S.light = Object.assign(defaultLight(), o.light || {});
-    S.layers = o.layers || []; S.assets = o.assets || {};
+    S.layers = o.layers || []; S.assets = o.assets || {}; S.view = o.view || null;
     // projeto do GsThumbMaker também abre: vira o começo de uma animação
     S.anim = Object.assign(AN ? AN.defaults() : {}, o.anim || {}, { t: 0 });
     for (const L of S.layers) {
@@ -1046,7 +1109,7 @@
   function hitTest(p) {
     let near = null, nearD = Infinity;
     for (const L of S.layers) {
-      if (!L.visible || !is3D(L)) continue;
+      if (!L.visible || !is3D(L) || camHidden(L)) continue;
       const hit = R3.pick(L, p.nx, p.ny);
       if (hit && hit.distance < nearD) { near = L; nearD = hit.distance; }
     }
@@ -1120,14 +1183,19 @@
     if (drag && drag.moved && drag.L) commit();
     drag = null; gzActive = null;
     const t = touchInfo();
-    pinch = { d0: Math.max(1, t.d), dist0: S.cam.dist, x: t.x, y: t.y };
+    pinch = { d0: Math.max(1, t.d), dist0: S.cam.dist, x: t.x, y: t.y, d: t.d };
     return true;
   }
   function touchMove(e) {
     if (!touches.has(e.pointerId)) return false;
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!pinch || touches.size < 2) return false;
-    const t = touchInfo();
+    const t = touchInfo(), V = viewCam();
+    if (V) { // pela câmera: abrir os dedos anda pra frente, arrastar move de lado
+      camMove(V, (t.d - pinch.d) * 0.02, -(t.x - pinch.x) * 0.01, (t.y - pinch.y) * 0.01);
+      pinch.d = t.d; pinch.x = t.x; pinch.y = t.y; pinch.cam = true;
+      markDirty(); return true;
+    }
     S.cam.dist = Math.max(1, Math.min(40, pinch.dist0 * pinch.d0 / Math.max(1, t.d)));
     const { r, u } = R3.cameraBasis(), k = S.cam.dist * 0.0018, dx = t.x - pinch.x, dy = t.y - pinch.y;
     S.cam.tx += (-r.x * dx + u.x * dy) * k; S.cam.ty += (-r.y * dx + u.y * dy) * k; S.cam.tz += (-r.z * dx + u.z * dy) * k;
@@ -1137,7 +1205,7 @@
   }
   function touchUp(e) {
     touches.delete(e.pointerId);
-    if (pinch && touches.size < 2) { pinch = null; saveSoon(); return true; }
+    if (pinch && touches.size < 2) { if (pinch.cam) { commit(); refreshInspectorSoon(); } pinch = null; saveSoon(); return true; }
     return false;
   }
   overlay.addEventListener('pointercancel', e => { touchUp(e); drag = null; });
@@ -1253,8 +1321,11 @@
     if (!drag.moved && Math.hypot(p.cx - drag.p0.cx, p.cy - drag.p0.cy) < 4) return;
     drag.moved = true;
     if (drag.mode === 'build') drag.mode = e.shiftKey ? 'pan' : 'orbit';
-    const m = drag.mode;
-    if (m === 'orbit') {
+    const m = drag.mode, V = viewCam();
+    if (V && (m === 'orbit' || m === 'pan')) { // pela câmera: arrastar olha em volta, Shift/meio move de lado
+      if (m === 'orbit') camLook(V, dxC, dyC); else camMove(V, 0, -dxC * 0.01, dyC * 0.01);
+      drag.cam = true;
+    } else if (m === 'orbit') {
       S.cam.theta -= dxC * 0.008;
       S.cam.phi = Math.max(-1.45, Math.min(1.45, S.cam.phi + dyC * 0.008));
     } else if (m === 'pan') {
@@ -1287,6 +1358,7 @@
     overlay.style.cursor = ''; gzActive = null;
     if (d.mode === 'build' && !d.moved) return buildAction(d.L, d.p0, d.remove);
     if (!d.moved) { if (d.mode === 'orbit' && d.button === 0 && !d.keepSel) select(null); markDirty(); return; }
+    if (d.cam) { commit(); refreshInspectorSoon(); return; }
     if (d.mode === 'orbit' || d.mode === 'pan') { saveSoon(); return; }
     commit(); refreshInspector();
   });
@@ -1307,6 +1379,9 @@
       else if (L.type === 'image') L.scale = +(L.scale * f).toFixed(4);
       else L.size = Math.max(4, Math.round(L.size * f));
       markDirty(); commitSoon(); refreshInspectorSoon();
+    } else if (viewCam()) { // pela câmera: a roda anda pra frente e pra trás
+      camMove(viewCam(), e.deltaY < 0 ? 0.4 : -0.4, 0, 0);
+      markDirty(); commitSoon(); refreshInspectorSoon();
     } else {
       S.cam.dist = Math.max(1, Math.min(60, S.cam.dist / f));
       markDirty(); saveSoon();
@@ -1318,9 +1393,18 @@
   const flyKeys = new Set(), FLY = ['w', 'a', 's', 'd', 'c', 'q', 'e'];
   let flyRaf = 0, flyT = 0, shiftHeld = false;
   function flyStep(now) {
-    if (!flyKeys.size) { flyRaf = 0; saveSoon(); return; }
+    const V = viewCam();
+    if (!flyKeys.size) { flyRaf = 0; if (V) { commit(); refreshInspectorSoon(); } else saveSoon(); return; }
     const dt = Math.min(0.05, (now - (flyT || now)) / 1000); flyT = now;
     const c = S.cam, has = k => flyKeys.has(k);
+    if (V) { // andando com o objeto câmera (cada passo vira quadro-chave se "Gravar" estiver ligado)
+      const sp = 3 * dt;
+      camMove(V, ((has('w') ? 1 : 0) - (has('s') ? 1 : 0)) * sp, ((has('d') ? 1 : 0) - (has('a') ? 1 : 0)) * sp,
+        ((has('e') ? 1 : 0) - (shiftHeld || has('c') || has('q') ? 1 : 0)) * sp, true);
+      markDirty();
+      flyRaf = requestAnimationFrame(flyStep);
+      return;
+    }
     const sp = Math.max(2, c.dist * 0.9) * dt;   // anda mais rápido quando está longe
     const st = Math.sin(c.theta), ct = Math.cos(c.theta);
     const fw = (has('w') ? 1 : 0) - (has('s') ? 1 : 0), rt = (has('d') ? 1 : 0) - (has('a') ? 1 : 0);
@@ -1362,6 +1446,14 @@
     }
     if (!e.ctrlKey && !e.metaKey && !e.altKey) {
       if (k === 'f') { toggleFull(); return; }
+      if (k === 'v') { // troca a visão: livre → câmera 1 → câmera 2 → ... → livre
+        const cams = S.layers.filter(l => l.type === 'camera');
+        if (!cams.length) { toast('Ainda não tem câmera: use "+ Câmera" em cima do palco.'); return; }
+        const i = cams.findIndex(c => c.id === (viewCam() || {}).id);
+        setView(i + 1 < cams.length ? cams[i + 1].id : null);
+        toast(viewCam() ? 'Olhando pela ' + viewCam().name : 'Visão livre');
+        return;
+      }
       if (k === 'i') { setRight(!(document.body.classList.contains('right-open') && rightView === 'props'), 'props'); return; }
       if (k === 'l') { setRight(!(document.body.classList.contains('right-open') && rightView === 'layers'), 'layers'); return; }
     }
@@ -1685,8 +1777,8 @@
           h('button', { title: 'Duplicar', onclick: () => duplicate(L.id) }, '⧉'), h('button', { title: 'Para a frente', onclick: () => moveLayer(L.id, 1) }, '▲'),
           h('button', { title: 'Para trás', onclick: () => moveLayer(L.id, -1) }, '▼'), h('button', { title: 'Apagar', onclick: () => removeLayer(L.id) }, '🗑'))));
       if (editing && posableOf(L).length) poseEditor(box, L);
-      else ({ player: playerInspector, mob: mobInspector, item3d: item3dInspector, structure: structureInspector, item: itemInspector, text: textInspector, image: imageInspector, backdrop: backdropInspector, light: lightInspector })[L.type](box, L);
-      if (L.type !== 'backdrop' && L.type !== 'light') box.append(fxSection(L));
+      else ({ player: playerInspector, mob: mobInspector, item3d: item3dInspector, structure: structureInspector, item: itemInspector, text: textInspector, image: imageInspector, backdrop: backdropInspector, light: lightInspector, camera: cameraInspector })[L.type](box, L);
+      if (L.type !== 'backdrop' && L.type !== 'light' && L.type !== 'camera') box.append(fxSection(L));
     }
     box.scrollTop = scroll;
   }
@@ -1763,6 +1855,20 @@
       m.held ? card('Itens na mão', false, choose('Mão direita', L.held, 'r', itemOptions()), choose('Mão esquerda', L.held, 'l', itemOptions()),
         slider('Ângulo do item', L, 'heldAngle', -180, 180, 1), slider('Virar item (dir.)', L.heldTwist, 'r', -180, 180, 1), slider('Virar item (esq.)', L.heldTwist, 'l', -180, 180, 1), slider('Tamanho do item', L, 'heldScale', 0.3, 2, 0.05)) : null,
       transform3D(L));
+  }
+  function cameraInspector(box, L) {
+    const on = viewCam() === L;
+    box.append(
+      h('button', { class: 'primary big', onclick: () => setView(on ? null : L.id) }, on ? '👁 Voltar pra visão livre' : '👁 Olhar por esta câmera',
+        h('small', {}, on ? 'pra ver a câmera de fora e mexer nela com as setas' : 'WASD anda, arrastar olha em volta, roda vai pra frente')),
+      sec('Lente', slider('Zoom da lente (campo de visão)', L, 'fov', 10, 100, 1),
+        h('div', { class: 'btns' }, btn('Trazer pra onde estou olhando', () => {
+          const keep = S.view; S.view = null; render(); Object.assign(L, R3.viewPose()); S.view = keep; changed(true);
+        }))),
+      sec('Posição',
+        slider('Esq. / dir. (X)', L, 'x', -30, 30, 0.05), slider('Altura (Y)', L, 'y', -10, 30, 0.05), slider('Frente / trás (Z)', L, 'z', -30, 30, 0.05),
+        slider('Virar (para os lados)', L, 'ry', -360, 360, 1), slider('Inclinar (cima / baixo)', L, 'rx', -89, 89, 1), slider('Tombar', L, 'rz', -180, 180, 1)),
+      h('div', { class: 'note' }, 'O vídeo é filmado pela câmera que estiver escolhida na exportação (normalmente esta). Com "● Marcar ao mexer" ligado, cada lugar por onde você levar a câmera vira um quadro-chave no tempo do cursor: mude o tempo, ande com ela e aperte ▶.'));
   }
   function item3dInspector(box, L) {
     box.append(sec('Item 3D', itemPicker(id => { L.item = id; L.name = PX.item(id).name; changed(true); }, L.item)), transform3D(L));
@@ -1874,7 +1980,7 @@
       slider('Contraluz', S.light, 'rim', 0, 1.5, 0.01), color('Cor da contraluz', S.light, 'rimColor'),
       choose('Contraluz vem da', S.light, 'rimSide', [['1', 'Direita'], ['-1', 'Esquerda']], () => { S.light.rimSide = +S.light.rimSide; }));
   }
-  function resetCam() { S.cam = defaultCam(); markDirty(); saveSoon(); refreshInspector(); }
+  function resetCam() { S.cam = defaultCam(); S.view = null; refreshViewbar(); markDirty(); saveSoon(); refreshInspector(); }
 
   function fxSection(L) {
     const fx = L.fx;
@@ -1915,13 +2021,15 @@
     if (L.type === 'item') return L.img ? (S.assets[L.img] ? im(S.assets[L.img]) : 'I') : im(spriteURL(L.sprite));
     if (L.type === 'image') return S.assets[L.src] ? im(S.assets[L.src]) : 'Im';
     if (L.type === 'text') return 'T';
+    if (L.type === 'camera') return '🎥';
     if (L.type === 'light') return h('span', { class: 'ico-light', style: `background:${L.kind === 'vignette' ? '#555' : L.color}` });
     return 'F';
   }
-  const TYPE_NAME = { player: 'Jogador', mob: 'Mob', item3d: 'Item 3D', structure: 'Blocos', item: 'Item 2D', text: 'Texto', image: 'Imagem', backdrop: 'Fundo', light: 'Luz' };
+  const TYPE_NAME = { player: 'Jogador', mob: 'Mob', item3d: 'Item 3D', structure: 'Blocos', item: 'Item 2D', text: 'Texto', image: 'Imagem', backdrop: 'Fundo', light: 'Luz', camera: 'Câmera' };
   let layersTimer = 0;
   function refreshLayersSoon() { clearTimeout(layersTimer); layersTimer = setTimeout(refreshLayers, 100); }
   function refreshLayers() {
+    refreshViewbar();
     const list = $('#layerList'); list.innerHTML = '';
     for (let i = S.layers.length - 1; i >= 0; i--) {
       const L = S.layers[i];
@@ -1934,6 +2042,19 @@
         h('button', { title: 'Apagar', onclick: e => { e.stopPropagation(); removeLayer(L.id); } }, '✕'));
       list.append(row);
     }
+  }
+  function refreshViewbar() {
+    const bar = $('#viewbar'); if (!bar) return;
+    const cams = S.layers.filter(l => l.type === 'camera'), V = viewCam();
+    bar.innerHTML = '';
+    if (cams.length) {
+      const s = h('select', { class: V ? 'cam' : '', title: 'Por onde você está olhando (V troca)' },
+        h('option', { value: '' }, '👁 Visão livre'), cams.map(c => h('option', { value: c.id }, '🎥 ' + c.name)));
+      s.value = V ? V.id : '';
+      s.addEventListener('change', () => setView(s.value));
+      bar.append(s);
+    }
+    bar.append(h('button', { title: 'Pôr uma câmera onde você está olhando e passar a ver por ela', onclick: addCamera }, '+ 🎥 Câmera'));
   }
   function refreshAll() { refreshLeft(); refreshInspector(); refreshLayers(); markDirty(); }
 
@@ -1964,10 +2085,11 @@
     // exporta sempre no tamanho cheio, mesmo que a prévia esteja em resolução menor
     const previewRS = RS;
     RS = 1; R3.resize(W(), H());
-    render();
+    hideCams = true; render(); // o modelo das câmeras não sai na imagem
     const src = PX.canvas(W(), H()), g = src.getContext('2d');
     if (type === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, W(), H()); }
     g.drawImage(view, 0, 0);
+    hideCams = false;
     RS = previewRS; R3.resize(SW(), SH()); markDirty();
     src.toBlob(b => {
       download(b, `quadro-${stamp()}.${type === 'image/png' ? 'png' : 'jpg'}`);
@@ -1978,14 +2100,20 @@
   function saveProjectFile() { download(new Blob([projectJSON()], { type: 'application/json' }), `animacao-${stamp()}.anim.json`); toast('Projeto salvo.'); }
   // desenho de um quadro pra exportação, na escala pedida (1 = tamanho cheio)
   let exportRS = null;
-  function renderAt(t, rs) {
+  // camId: câmera escolhida na exportação ('' = visão livre, undefined = a que está no palco)
+  function renderAt(t, rs, camId) {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     if (exportRS === null) exportRS = RS;
     if (RS !== rs) { RS = rs; R3.resize(SW(), SH()); }
+    hideCams = true; if (camId !== undefined) exportView = camId;
     AN.evaluate(t); render();
     return view;
   }
-  function endRender() { if (exportRS !== null) { RS = exportRS; exportRS = null; R3.resize(SW(), SH()); markDirty(); } }
+  function endRender() {
+    hideCams = false; exportView = undefined;
+    if (exportRS !== null) { RS = exportRS; exportRS = null; R3.resize(SW(), SH()); }
+    markDirty();
+  }
 
   $('#docSize').addEventListener('change', e => { const [w, hh] = e.target.value.split('x').map(Number); setDocSize(w, hh); });
   for (const b of document.querySelectorAll('[data-format]')) b.addEventListener('click', () => {
@@ -2048,6 +2176,7 @@
     S, h, toast, W, H, is3D, posableOf, canHold, selLayer, select: id => select(id), markDirty, renderNow: () => render(),
     commit, commitSoon, refreshInspector, layerName: L => L.name, download, stamp,
     frameSize: rs => [Math.max(1, Math.round(W() * rs)), Math.max(1, Math.round(H() * rs))], renderAt, endRender,
+    cameras: () => S.layers.filter(l => l.type === 'camera'), viewId: () => (viewCam() || {}).id || '', addCamera, setView,
   });
   let loaded = false;
   try {
@@ -2074,6 +2203,12 @@
     const B = S.layers.find(l => l.name === 'Bloco ?');
     AN.setTime(2); render(); B.x -= 3; B.y += 1; changed(); render(); AN.setTime(1);
   }
+  // #cam=1: cria uma câmera e, em 2 s, leva ela 2 blocos pra frente olhando 30° pra direita; #view=free volta pra visão livre
+  if (qs.get('cam')) {
+    addCamera(); const V = viewCam();
+    AN.setTime(2); render(); camMove(V, 2, 0, 0, true); camLook(V, 120, 0); render(); AN.setTime(0);
+  }
+  if (qs.get('view') === 'free') { setView(null); if (qs.get('cam')) select(S.layers.find(l => l.type === 'camera').id); }
   if (qs.get('t')) AN.setTime(+qs.get('t'));
   if (qs.get('play')) AN.play();
   // #exp=gif|mp4|webm: exporta e mostra o tamanho no topo (teste)

@@ -12,6 +12,7 @@ window.ANIM = api => {
   function pathsOf(obj, id) {
     if (id === 'cam') return CAM;
     const L = obj;
+    if (L.type === 'camera') return ['x', 'y', 'z', 'rx', 'ry', 'rz', 'fov'];
     if (api.is3D(L)) {
       const p = ['x', 'y', 'z', 'rx', 'ry', 'rz', 'scale', 'opacity'];
       for (const part of api.posableOf(L)) p.push(part + '.0', part + '.1', part + '.2');
@@ -206,7 +207,7 @@ window.ANIM = api => {
     if (!quiet) toast(`${action.name.replace(/^\S+\s/, '')}: ${(t1 - t0).toFixed(1)} s a partir de ${t0.toFixed(2)} s`);
   }
   let quiet = false;
-  const ALL_ACTIONS = () => [...CHAR, ...OBJ3D, ...TWO_D, ...CAMERA];
+  const ALL_ACTIONS = () => [...CHAR, ...OBJ3D, ...TWO_D, ...CAMERA, ...CAMOBJ];
   // usado pela cena de exemplo: aplica uma ação num tempo sem mexer no cursor
   function runAction(id, aid, t0, dur) {
     const a = ALL_ACTIONS().find(x => x.id === aid), an = A(), keep = an.t;
@@ -309,9 +310,25 @@ window.ANIM = api => {
     { id: 'subir', name: '🦅 Subir olhando de cima', dur: 2, run: c => { c.put('phi', c.t0, c.base('phi')); c.put('phi', c.t1, Math.min(1.3, c.base('phi') + 0.6)); } },
     { id: 'tremor', name: '💥 Tremor', dur: 0.6, run: c => { jitter(c, 'tx', 0.05 * c.base('dist') / 6); jitter(c, 'ty', 0.04 * c.base('dist') / 6, 0.07); } },
   ];
+  // objeto câmera: movimentos de cinema na direção em que ela olha
+  const camDir = L => { const y = (L.ry || 0) * Math.PI / 180, p = (L.rx || 0) * Math.PI / 180; return [-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)]; };
+  const dolly = (c, dist) => {
+    const d = camDir(c.L);
+    ['x', 'y', 'z'].forEach((p, i) => { c.put(p, c.t0, c.base(p)); c.put(p, c.t1, c.base(p) + d[i] * dist); });
+  };
+  const CAMOBJ = [
+    { id: 'cavancar', name: '🎬 Avançar', dur: 2, shift: ['x', 'y', 'z'], run: c => dolly(c, 3) },
+    { id: 'crecuar', name: '🔙 Recuar', dur: 2, shift: ['x', 'y', 'z'], run: c => dolly(c, -3) },
+    { id: 'cpanesq', name: '↩️ Virar pra esquerda', dur: 2, shift: ['ry'], run: c => { c.put('ry', c.t0, c.base('ry')); c.put('ry', c.t1, c.base('ry') + 45); } },
+    { id: 'cpandir', name: '↪️ Virar pra direita', dur: 2, shift: ['ry'], run: c => { c.put('ry', c.t0, c.base('ry')); c.put('ry', c.t1, c.base('ry') - 45); } },
+    { id: 'csubir', name: '🦅 Subir', dur: 2, shift: ['y'], run: c => { c.put('y', c.t0, c.base('y')); c.put('y', c.t1, c.base('y') + 2); } },
+    { id: 'czoom', name: '🔍 Zoom na lente', dur: 1.5, run: c => { c.put('fov', c.t0, c.base('fov')); c.put('fov', c.t1, Math.max(10, c.base('fov') * 0.55)); } },
+    { id: 'ctremor', name: '💥 Tremor', dur: 0.6, run: c => { jitter(c, 'rz', 2.5); jitter(c, 'rx', 1.5, 0.07); } },
+  ];
   function actionsFor(id) {
     if (id === 'cam') return CAMERA;
     const L = target(id); if (!L) return [];
+    if (L.type === 'camera') return CAMOBJ;
     if (L.type === 'player' || L.type === 'mob') return [...CHAR.filter(a => !a.need || api.posableOf(L).includes(a.need)), ...OBJ3D];
     if (api.is3D(L)) return OBJ3D;
     if (['text', 'item', 'image', 'light'].includes(L.type)) return TWO_D;
@@ -337,11 +354,16 @@ window.ANIM = api => {
     };
     if (L && L.type !== 'backdrop') group('Ações de "' + L.name + '"', L.id);
     else box.append(h('div', { class: 'note' }, 'Selecione um jogador, mob, bloco, texto ou imagem no palco pra ver as ações dele.'));
-    group('Câmera', 'cam');
+    box.append(h('h4', {}, '🎥 Câmeras'),
+      h('div', { class: 'muted' }, 'Igual no Mine-imator: a câmera é um objeto na cena. Olhando por ela, WASD anda, arrastar olha em volta e a roda vai pra frente. Com "● Marcar ao mexer" ligado, cada posição vira quadro-chave.'),
+      h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: api.addCamera }, '+ 🎥 Nova câmera'),
+        ...api.cameras().map(c => h('button', { class: api.viewId() === c.id ? 'on' : '', onclick: () => { api.select(c.id); api.setView(c.id); } }, '👁 ' + c.name)),
+        api.viewId() ? h('button', { onclick: () => api.setView(null) }, 'Visão livre') : null));
+    group('Visão livre (sem objeto câmera)', 'cam');
     box.append(h('h4', {}, 'Como funciona'),
       h('div', { class: 'muted' }, '1. Arraste o cursor vermelho da linha do tempo até um momento.  2. Mexa em alguém (mover, girar, pose) ou use uma ação pronta.  3. Aperte ▶ pra ver. Cada ◆ é um quadro-chave: arraste pra mudar o tempo, clique pra escolher a curva, Del apaga.'),
       h('div', { class: 'muted' }, '● Marcar ao mexer: ligado, tudo que você mexe no palco já vira ◆ sozinho. Desligue pra arrumar a cena sem criar quadros.'),
-      h('div', { class: 'muted' }, '🎥 Câmera se move no vídeo: ligado, a câmera também anima (aproximar, girar em volta...). Desligado, ela fica parada onde você deixou.'));
+      h('div', { class: 'muted' }, '👁 Visão livre se move no vídeo: ligado, a visão livre também anima (aproximar, girar em volta...). Desligado, ela fica parada onde você deixou. Os objetos 🎥 câmera animam sempre.'));
     return box;
   }
 
@@ -382,7 +404,7 @@ window.ANIM = api => {
         delBtn, easeLbl,
         h('span', { class: 'tl-opts' },
           h('label', { class: 'tl-opt rec', title: 'Ligado: quando você move, gira ou muda a pose de algo no palco, já vira um quadro-chave (◆) no tempo do cursor, sem precisar apertar Marcar.\nDesligado: dá pra arrumar a cena à vontade; só marca quando você aperta ◆ Marcar.' }, recCb, '● Marcar ao mexer'),
-          h('label', { class: 'tl-opt', title: 'Ligado: a câmera também segue os quadros-chave dela (linha 🎥 Câmera), e mexer a câmera marca quadros.\nDesligado: a câmera fica parada onde você deixar durante o vídeo todo.' }, camCb, '🎥 Câmera se move no vídeo')))));
+          h('label', { class: 'tl-opt', title: 'Ligado: a visão livre também segue os quadros-chave dela (linha 👁 Visão livre), e mexer a visão marca quadros.\nDesligado: a visão livre fica parada onde você deixar durante o vídeo todo.' }, camCb, '👁 Visão livre se move no vídeo')))));
     cv = h('canvas', { class: 'tl-canvas' });
     rowsEl = h('div', { class: 'tl-rows' }, cv);
     tl.append(rowsEl);
@@ -397,7 +419,7 @@ window.ANIM = api => {
   }
   function computeRows() {
     const tracks = A().tracks;
-    rows = [{ id: 'cam', name: '🎥 Câmera' }];
+    rows = [{ id: 'cam', name: '👁 Visão livre' }];
     for (const L of [...S.layers].reverse()) if (L.type !== 'backdrop' || tracks[L.id]) rows.push({ id: L.id, name: api.layerName(L) });
   }
   const xOf = t => LBL + 10 + (t / A().dur) * (cv.clientWidth - LBL - 20);
@@ -513,6 +535,12 @@ window.ANIM = api => {
     gw.value = 480;
     const gf = h('select', {}, [10, 15, 20].map(v => h('option', { value: v }, v + ' quadros/s')));
     gf.value = 15;
+    // por qual câmera filmar: a que está no palco, senão a primeira câmera da cena
+    const cams = api.cameras();
+    const camSel = h('select', {}, h('option', { value: '' }, '👁 Visão livre'), cams.map(c => h('option', { value: c.id }, '🎥 ' + c.name)));
+    camSel.value = api.viewId() || (cams[0] ? cams[0].id : '');
+    const camRow = h('div', { class: 'row' }, h('label', {}, 'Filmar por'), camSel);
+    camRow.hidden = !cams.length;
     const vRow = h('div', { class: 'row' }, h('label', {}, 'Tamanho'), q);
     const gRows = [h('div', { class: 'row' }, h('label', {}, 'Tamanho'), gw), h('div', { class: 'row' }, h('label', {}, 'Fluidez'), gf)];
     const sync = () => { const isG = fmt.value === 'gif'; vRow.hidden = isG; gRows.forEach(r => { r.hidden = !isG; }); };
@@ -522,7 +550,7 @@ window.ANIM = api => {
     const go = h('button', { class: 'primary' }, 'Exportar');
     const cancel = h('button', {}, 'Fechar');
     const dlg = h('div', { class: 'modal' }, h('div', { class: 'modal-box' }, h('h3', {}, '🎬 Exportar animação'),
-      h('div', { class: 'row' }, h('label', {}, 'Formato'), fmt), vRow, ...gRows, msg, bar, h('div', { class: 'btns end' }, cancel, go)));
+      h('div', { class: 'row' }, h('label', {}, 'Formato'), fmt), camRow, vRow, ...gRows, msg, bar, h('div', { class: 'btns end' }, cancel, go)));
     sync();
     document.body.append(dlg);
     let running = false;
@@ -531,7 +559,7 @@ window.ANIM = api => {
       running = true; cancelExp = false; go.disabled = true; fmt.disabled = true; cancel.textContent = 'Cancelar';
       const set = f => { bar.firstChild.style.width = Math.round(f * 100) + '%'; };
       try {
-        const blob = await exportAnim(fmt.value, { scale: +q.value, gifW: +gw.value, gifFps: +gf.value }, f => { set(f); msg.textContent = `Gerando… ${Math.round(f * 100)}%`; });
+        const blob = await exportAnim(fmt.value, { scale: +q.value, gifW: +gw.value, gifFps: +gf.value, cam: camSel.value }, f => { set(f); msg.textContent = `Gerando… ${Math.round(f * 100)}%`; });
         if (blob) {
           api.download(blob, `animacao-${api.stamp()}.${fmt.value}`);
           msg.textContent = `Pronto! ${(blob.size / 1048576).toFixed(2)} MB`; set(1);
@@ -547,10 +575,10 @@ window.ANIM = api => {
       if (kind === 'gif') {
         const fps = o.gifFps, count = Math.max(1, Math.round(an.dur * fps)), rs = Math.min(1, o.gifW / api.W());
         const size = api.frameSize(rs);
-        return await ENC.gif({ width: size[0], height: size[1], fps, count, frame: async i => api.renderAt(i / fps, rs), onProgress, cancelled: () => cancelExp });
+        return await ENC.gif({ width: size[0], height: size[1], fps, count, frame: async i => api.renderAt(i / fps, rs, o.cam), onProgress, cancelled: () => cancelExp });
       }
       const fps = an.fps, count = Math.max(1, Math.round(an.dur * fps)), rs = o.scale, size = api.frameSize(rs);
-      return await ENC.video(kind, { width: size[0], height: size[1], fps, count, frame: async i => api.renderAt(i / fps, rs), onProgress, cancelled: () => cancelExp });
+      return await ENC.video(kind, { width: size[0], height: size[1], fps, count, frame: async i => api.renderAt(i / fps, rs, o.cam), onProgress, cancelled: () => cancelExp });
     } finally {
       api.endRender(); busy = false; setTime(keepT);
     }

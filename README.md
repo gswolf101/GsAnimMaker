@@ -65,9 +65,9 @@ Linha de baixo (quadros-chave):
 | **✕ Tirar marca** | apaga o quadro-chave clicado (ou o do selecionado bem no cursor) |
 | **Chegar até aqui** | como o movimento chega até esse quadro-chave: suave, linear, com elástico... |
 | **● Marcar ao mexer** | ligado: mover, girar ou mudar a pose de algo já cria o quadro-chave sozinho. Desligado: dá para arrumar a cena sem criar quadros |
-| **🎥 Câmera se move no vídeo** | ligado: a câmera também anima (veja abaixo). Desligado: ela fica parada onde você deixou |
+| **👁 Visão livre se move no vídeo** | ligado: a visão livre também anima (veja abaixo; os objetos 🎥 câmera animam sempre). Desligado: ela fica parada onde você deixou |
 
-Embaixo ficam as linhas: uma para a câmera e uma para cada camada. Cada **◆** é um quadro-chave.
+Embaixo ficam as linhas: uma para a visão livre e uma para cada camada (os objetos câmera também têm a sua). Cada **◆** é um quadro-chave.
 
 **O jeito mais simples de animar:**
 
@@ -109,14 +109,37 @@ Depois de andar ou girar, o personagem **continua de onde parou**: os quadros-ch
 
 ## Animar a câmera
 
-Por padrão a câmera **não anima**. Você pode girar e aproximar à vontade para trabalhar, e o vídeo sai do jeito que está na tela.
+### Objeto câmera (igual ao Mine-imator)
 
-Para a câmera se mexer no vídeo, ligue **🎥 Câmera se move no vídeo**. A partir daí:
+Clique em **+ 🎥 Câmera**, no canto de cima do palco. Uma câmera entra na cena **exatamente onde você está olhando**, e a visão passa a ser a dela (moldura amarela no palco). Olhando por ela:
 
-- mover a câmera (arrastar, roda do mouse, WASD) num tempo diferente de 0 grava quadros-chave na linha "Câmera";
-- as ações de câmera ficam na aba **Animar**: aproximar, afastar, girar em volta (¼ de volta), volta completa, subir olhando de cima e tremor.
+| Comando | O que faz |
+| --- | --- |
+| **WASD** | anda para a frente, para trás e para os lados |
+| **E** / **Q** ou **Shift** | sobe / desce |
+| **arrastar** no vazio | olha em volta (vira e inclina) |
+| **roda do mouse** | vai para a frente ou para trás, na direção em que ela olha |
+| **Shift+arrastar** | move de lado |
+| **celular**: dois dedos | abrir os dedos anda para a frente, arrastar move de lado |
 
-Desligar a opção mantém os quadros-chave da câmera guardados, só que ignorados.
+Com **● Marcar ao mexer** ligado, cada lugar por onde você leva a câmera vira um quadro-chave no tempo do cursor. Ponha o cursor em 0 s, deixe a câmera no começo, vá para 3 s, ande com ela e aperte ▶.
+
+- **Trocar de visão:** a lista no canto do palco (ou a tecla **V**) alterna entre a **visão livre** e cada câmera. Na visão livre, a câmera aparece como um modelo com uma pirâmide amarela mostrando o que ela enxerga. Dá para pegar, mover e girar como qualquer objeto.
+- **Ajustes da câmera:** zoom da lente, posição, virar, inclinar e tombar, mais o botão "Trazer pra onde estou olhando".
+- **Ações prontas** (aba Animar, com a câmera selecionada): avançar, recuar, virar para a esquerda ou para a direita, subir, zoom na lente e tremor.
+- **No vídeo:** na exportação, "Filmar por" escolhe a câmera (já vem a que está no palco). O modelo da câmera nunca aparece no vídeo nem no PNG.
+- Pode ter várias câmeras na cena, por exemplo uma geral e uma de perto.
+
+### Visão livre
+
+A visão de trabalho (a de quando não há câmera escolhida) **não anima** por padrão. Você pode girar e aproximar à vontade, e o vídeo sai do jeito que está na tela.
+
+Para ela se mexer no vídeo, ligue **👁 Visão livre se move no vídeo**. A partir daí:
+
+- mover a visão (arrastar, roda do mouse, WASD) num tempo diferente de 0 grava quadros-chave na linha "Visão livre";
+- as ações dela ficam na aba **Animar**: aproximar, afastar, girar em volta (¼ de volta), volta completa, subir olhando de cima e tremor.
+
+Desligar a opção mantém os quadros-chave guardados, só que ignorados.
 
 ## Quadros-chave e curvas
 
@@ -193,6 +216,7 @@ Funciona, mas a linha do tempo fica apertada. No computador é bem mais confort�
 | Home / End | início / fim |
 | Del | apagar o quadro-chave selecionado (sem ◆ selecionado, apaga a camada) |
 | W A S D | andar com a câmera (E sobe, Q ou Shift desce) |
+| V | trocar a visão: livre → Câmera 1 → Câmera 2 → … |
 | G / R | mover / girar o selecionado |
 | Setas | mover o selecionado |
 | P | editar pose |

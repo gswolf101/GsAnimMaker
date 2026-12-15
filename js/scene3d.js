@@ -38,6 +38,47 @@ const R3 = (() => {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
+  // olhar pelo objeto câmera da cena (posição + giro em graus, ordem YXZ; a lente aponta para -z)
+  function viewFrom(L) {
+    camera.fov = L.fov || 45;
+    camera.position.set(L.x, L.y, L.z);
+    camera.rotation.set(D2R(L.rx || 0), D2R(L.ry || 0), D2R(L.rz || 0), 'YXZ');
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
+  // posição e giro da visão atual, no formato do objeto câmera
+  function viewPose() {
+    const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+    const r = v => Math.round(v * 1000) / 1000, d = v => Math.round(THREE.MathUtils.radToDeg(v) * 10) / 10;
+    return { x: r(camera.position.x), y: r(camera.position.y), z: r(camera.position.z), rx: d(e.x), ry: d(e.y), rz: d(e.z), fov: Math.round(camera.fov) };
+  }
+
+  // ---------- Objeto câmera (só aparece no editor, nunca no vídeo) ----------
+  function buildCamera() {
+    const root = new THREE.Group();
+    const body = new THREE.MeshLambertMaterial({ color: 0x3b4150 });
+    const dark = new THREE.MeshLambertMaterial({ color: 0x15171c });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.42), body);
+    box.position.z = 0.12; root.add(box);
+    for (const z of [0.02, 0.24]) { // rolos de filme em cima
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 16), dark);
+      r.rotation.z = Math.PI / 2; r.position.set(0, 0.23, z); root.add(r);
+    }
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 0.16, 16), dark);
+    lens.rotation.x = Math.PI / 2; lens.position.z = -0.17; root.add(lens);
+    const rec = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.02), new THREE.MeshBasicMaterial({ color: 0xff3b47 }));
+    rec.position.set(0.11, 0.08, -0.095); root.add(rec);
+    // o que ela enxerga: pirâmide amarela (+ triângulo mostrando o lado de cima)
+    const pts = [0, 0, 0, -1, -1, -1, 0, 0, 0, 1, -1, -1, 0, 0, 0, 1, 1, -1, 0, 0, 0, -1, 1, -1,
+      -1, -1, -1, 1, -1, -1, 1, -1, -1, 1, 1, -1, 1, 1, -1, -1, 1, -1, -1, 1, -1, -1, -1, -1,
+      -0.35, 1.08, -1, 0.35, 1.08, -1, 0.35, 1.08, -1, 0, 1.4, -1, 0, 1.4, -1, -0.35, 1.08, -1];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const frustum = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffd23f }));
+    frustum.raycast = () => {}; // clicar nas linhas não seleciona a câmera
+    root.add(frustum);
+    return { root, frustum };
+  }
 
   function nearestTex(canvas) {
     const t = new THREE.CanvasTexture(canvas);
@@ -273,10 +314,11 @@ const R3 = (() => {
     if (L.type === 'player') key = JSON.stringify([gen, L.skin, ctx.skinReady(L), L.slim, L.hurt, L.held, L.heldAngle, L.heldScale, L.heldTwist]);
     else if (L.type === 'mob') key = JSON.stringify([gen, L.mob, L.hurt, L.held, L.heldAngle, L.heldScale, L.heldTwist]);
     else if (L.type === 'item3d') key = JSON.stringify([gen, L.item]);
+    else if (L.type === 'camera') key = 'camera';
     else key = gen + JSON.stringify(L.blocks);
     if (key !== e.key) {
       if (e.root) { e.scene.remove(e.root); disposeTree(e.root); }
-      e.parts = null;
+      e.parts = null; e.frustum = null;
       const hold = p => {
         for (const side of ['r', 'l']) {
           const id = L.held && L.held[side];
@@ -295,6 +337,9 @@ const R3 = (() => {
         e.root = p.root; e.parts = p.parts;
       } else if (L.type === 'item3d') {
         e.root = buildItem3D(ctx.item(L.item));
+      } else if (L.type === 'camera') {
+        const c = buildCamera();
+        e.root = c.root; e.frustum = c.frustum;
       } else {
         const g = new THREE.Group();
         // bloco cercado por blocos opacos nos 6 lados nunca aparece: nem cria
@@ -320,6 +365,10 @@ const R3 = (() => {
     e.root.position.set(L.x, L.y, L.z);
     e.root.rotation.set(D2R(L.rx || 0), D2R(L.ry || 0), D2R(L.rz || 0), 'YXZ');
     e.root.scale.setScalar(L.scale || 1);
+    if (e.frustum) { // abertura da pirâmide = lente e formato do vídeo
+      const len = 0.9, th = Math.tan(D2R(L.fov || 45) / 2) * len;
+      e.frustum.scale.set(th * camera.aspect, th, len);
+    }
     if (e.parts && L.pose) {
       for (const [k, g] of Object.entries(e.parts)) {
         if (!g.userData.partName) continue; // partes com giro fixo (corpo dos bichos de 4 patas etc.)
@@ -547,5 +596,5 @@ const R3 = (() => {
     return { r, u };
   }
 
-  return { init, reset, prepare, resize, updateCamera, render, drop, pick, planePoint, groundCell, screenBox, cameraBasis, spriteMesh, localToWorld, pickPart, gizmo, rotateBy, partBox, arcPoint, poseStart, arcPose };
+  return { init, reset, prepare, resize, updateCamera, viewFrom, viewPose, render, drop, pick, planePoint, groundCell, screenBox, cameraBasis, spriteMesh, localToWorld, pickPart, gizmo, rotateBy, partBox, arcPoint, poseStart, arcPose };
 })();

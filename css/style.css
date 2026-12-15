@@ -92,6 +92,12 @@ body.fullscreen .topbar { border-bottom-color: var(--accent-2); }
 .stage-wrap { position: relative; display: flex; flex-direction: column; overflow: hidden; min-width: 0; min-height: 0;
   background: var(--bg) radial-gradient(circle at 50% 40%, #1b1b1f, var(--bg) 70%); }
 .stage-area { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+/* escolher por onde olhar: visão livre ou um objeto câmera */
+.viewbar { position: absolute; top: 8px; left: 10px; z-index: 6; display: flex; gap: 4px; align-items: center; padding: 4px;
+  background: rgba(14, 14, 16, .85); border: 1px solid rgba(255,255,255,.08); border-radius: 9px; }
+.viewbar select { padding: 4px 6px; font-size: 12px; max-width: 160px; }
+.viewbar select.cam { border-color: #ffd23f; color: #ffd23f; }
+.viewbar button { padding: 4px 9px; font-size: 12px; white-space: nowrap; }
 
 /* linha do tempo */
 .timeline { flex: 0 0 200px; display: flex; flex-direction: column; border-top: 1px solid var(--panel-border); background: #111113; min-height: 0; }
