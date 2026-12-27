@@ -1,5 +1,7 @@
 # GsAnimMaker
 
+> **Este projeto agora faz parte do [GsMaker](https://github.com/gswolf101/GsMaker)**, o site que junta os editores de thumbs, animações e skins. O endereço antigo redireciona para https://gswolf101.github.io/GsMaker/anim/. As novidades saem só no GsMaker.
+
 Editor de animações no estilo Minecraft que roda direto no navegador. Você monta a cena em 3D, anima com uma linha do tempo e exporta em **MP4, WebM ou GIF**.
 
 **Usar online:** https://gswolf101.github.io/GsAnimMaker/
